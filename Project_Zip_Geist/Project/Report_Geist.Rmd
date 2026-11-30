@@ -1,0 +1,230 @@
+---
+title: "Report_Geist"
+author: "Jackson Geist"
+date: "2026-11-14"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Libraries
+
+```{r}
+library(tidyverse)  # data manipulation, cleaning, and ggplot2 visualizations
+library(readxl)     # importing Excel (.xlsx) datasets
+library(plotly)     # creating interactive hover scatter plots
+library(lubridate)  # handling and rounding date/time variables
+library(knitr)      # formatting clean summary tables for HTML output
+```
+
+# Summary
+
+This project analyzes reported guest injury and medical incident data across Walt Disney World theme parks and water parks from 2002 to 2022. The primary goal was to identify which parks and attractions experience the highest volume of incidents, determine how guest age relates to ride incidents, and examine historical trends over the two-decade period. Using R for data cleaning, grouped aggregations, and exploratory visualizations, the analysis evaluated incident frequencies across guest demographics, park properties, and individual rides.
+
+The findings reveal that incident volume is heavily concentrated among older adults—specifically guests aged 55 to 72—suggesting that pre-existing medical conditions and physical strain play a larger role than reckless behavior. Across properties, Magic Kingdom accounted for the highest total volume of incidents (over 175 logs), nearly doubling the second-highest park, Animal Kingdom. Historically, annual incident reports climbed steadily until peaking at 45 incidents in 2014, followed by a sharp drop in 2020 due to COVID-19 park closures and a rapid rebound through 2022.
+
+
+# Purpose
+
+The goal of this project is to explore patterns in reported theme park incidents at Walt Disney World between 2002 and 2022 to understand the demographic, operational, and location-based factors associated with guest injuries. Specifically, this report answers the following three questions:
+
+1. Age Demographics: What age groups are most frequently involved in reported theme park incidents, and what is the average age of guests on high-incident rides?
+2. Historical Trends: How has the annual frequency of reported incidents changed over time from 2002 to 2022?
+3. Park and Attraction Comparison: Which Disney World parks and specific attractions account for the highest number of reported incidents?
+
+
+
+# Data
+
+```{r}
+library(readxl)
+data_stats <- read_excel("../Data/data_disney.xlsx")
+```
+
+
+# Data Dictionary
+
+The dataset contains 502 observations and 7 variables. Below is the expanded data dictionary detailing every feature in the dataset:
+
+
+* `Company`: The overall parent company of the park, filtered exclusively to Disney. It is a categorical variable stored as a `character` type in R, with no applicable units.
+
+* `Incident_date`: The specific calendar date on which the incident took place. It is a date/numerical variable imported as a `POSIXct` timestamp and converted to a `Date` object in R, measured in calendar date units (YYYY-MM-DD).
+
+* `Ride_name`: The specific name of the attraction or ride involved in the incident. It is a categorical variable stored as a `character` type in R, with no applicable units.
+
+* `Theme_Park`: The specific Walt Disney World theme park or water park where the ride is located. It is a categorical variable stored as a `character` type in R, with no applicable units.
+
+* `age`: The age of the guest involved in the incident. It is a discrete numerical variable stored as a `numeric` type in R, measured in years.
+
+* `gender`: The biological sex or gender marker of the guest. It is a categorical variable stored as a `character` type in R, with no applicable units.
+
+* `description`: Free-form text details outlining the guest's symptoms, injuries, or the nature of the incident. It is a categorical (text) variable stored as a `character` type in R, with no applicable units.
+
+
+
+# Missing values
+There were no missing values or NA cells.
+
+# Data Cleaning and Reshaping
+
+```{r}
+# Inspect dimensions and first few rows
+dim(data_stats)
+head(data_stats)
+
+# Standardize date format and extract calendar year in R
+df_clean <- data_stats %>%
+  mutate(
+    Incident_date = as.Date(Incident_date),
+    Incident_Year = floor_date(Incident_date, "year")
+  )
+```
+Prior to importing into R, several data cleaning steps were performed in Excel:
+* Filtering Rows: All records belonging to Universal Studios were removed so the analysis focuses exclusively on Walt Disney World properties.
+* Splitting Columns: A combined demographic column was split into two separate variables (`age` and `gender`).
+* Standardizing Text: Attraction names in `Ride_name` were standardized (for example, unifying `&` and `and`) so identical rides group together accurately without splitting counts.
+
+In R, `mutate()` was used alongside `as.Date()` and `floor_date()` to convert `Incident_date` into a proper date object and create `Incident_Year` for annual trend analysis.
+
+
+# Exploratory Data analysis
+```{r}
+## Graph 1
+# Histogram of every age and their respective frequency of incidents from the year 2002-2022
+ggplot(data_stats, aes(x = age)) +
+  # bin width = 1 ensures every single age year gets its own individual bar
+  geom_histogram(binwidth = 1, fill = "steelblue", color = "white", alpha = 0.9) +
+  labs(
+    title = "Frequency of Incidents by Age",
+    subtitle = "Count of how many times each specific age appears in the dataset",
+    x = "Age (Years)",
+    y = "Frequency (Count)"
+  ) +
+  # tick marks on the X-axis every 10 years
+  scale_x_continuous(breaks = seq(0, 100, by = 10)) + 
+  theme_minimal()
+```
+This histogram displays the precise number of reported incidents across every individual age year from toddlers to elderly guests. The distribution is distinctly left-skewed, maintaining a low, steady baseline across childhood and early adulthood (ages 0 to 35) before rising sharply after age 40. Incident frequency peaks between ages 55 and 72 (with single-year peaks around ages 69–70 exceeding 15 incidents each). This concentration among older adults suggests that reported incidents are largely driven by cardiovascular stress, equilibrium changes, or pre-existing medical conditions rather than reckless behavior.
+```{r}
+##Graph 2
+# Line and point graph for the number of incidents for each year to see if there is a trend in history. 
+df_clean <- data_stats %>%
+  mutate(Incident_date = as.Date(Incident_date))
+
+# Group incidents by month for a clean trend line
+df_timeline <- df_clean %>%
+  mutate(Month_Year = floor_date(Incident_date, "year")) %>%
+  count(Month_Year)
+
+# Plot the timeline trend
+ggplot(df_timeline, aes(x = Month_Year, y = n)) +
+  geom_line(color = "darkred", linewidth = 2) +
+  geom_point(color = "darkred", size = 3) +
+  labs(
+    title = "Theme Park Incidents Over Time",
+    subtitle = "Monthly aggregation of reported incidents",
+    x = "Timeline",
+    y = "Number of Incidents"
+  ) +
+  # writes each year on the x axis
+  scale_x_date(date_labels = "%Y", date_breaks = "1 year") +
+  theme_minimal() +
+  # writes the years at a 45 degree angle for better fit
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+This is a longitudinal line chart tracking the long-term historical cadence of reported incidents. It maps the operational safety and incident volatility across more than two decades, highlighting macro-level shifts and historical anomalies.2 variables incident_date and age.
+```{r}
+##Graph 3
+# Bar graph for the number of incidents per park from 2002-2022
+ggplot(data_stats, aes(x = fct_infreq(Theme_Park), fill = Theme_Park)) +
+  geom_bar(color = "black", alpha = 0.8) +
+  labs(
+    title = "Total Number of Incidents by Theme Park",
+    subtitle = "Sorted from highest to lowest frequency",
+    x = "Theme Park / Company",
+    y = "Number of Incidents"
+  ) +
+  scale_y_continuous(breaks = seq(0, 200, by = 25)) +
+  theme_minimal() +
+  # writes the X-axis labels to 45 degrees so long theme park names don't overlap
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    legend.position = "none" # Hides the legend since colors match the X-axis labels
+  )
+```
+This is a categorical bar chart displaying a macro-level comparison of incident volumes across different Disney World properties. The chart is sorted cleanly from highest to lowest frequency to establish a distinct hierarchy of risk or report volume by location.
+```{r}
+ggplot(df_clean, aes(x = fct_reorder(Theme_Park, age, .fun = median), y = age, fill = Theme_Park)) +
+  geom_boxplot(alpha = 0.85, outlier.color = "darkred") +
+  scale_fill_brewer(palette = "Blues", name = "Disney Property") +
+  labs(
+    title = "Distribution of Guest Age by Theme Park",
+    subtitle = "Properties ordered by median guest age at time of incident",
+    x = "Theme Park / Water Park Property",
+    y = "Guest Age (Years)"
+  ) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+
+# Results
+```{r}
+# Summarize top 10 rides by incident count
+top_rides <- df_clean %>%
+  group_by(Ride_name, Theme_Park) %>%
+  summarize(
+    Total_Incidents = n(),
+    Mean_Age = round(mean(age), 1),
+    Median_Age = median(age),
+    Share_of_Dataset_Pct = round((n() / nrow(df_clean)) * 100, 1),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(Total_Incidents))
+
+kable(head(top_rides, 10), 
+      col.names = c("Attraction Name", "Theme Park", "Incidents (Count)", "Mean Age (Years)", "Median Age (Years)", "Share (%)"),
+      caption = "Top 10 Disney Attractions by Total Reported Incidents")
+
+# Interactive scatter plot: Ride Incidents vs. Average Guest Age
+p <- top_rides %>% 
+  ggplot(aes(x = Mean_Age, y = Total_Incidents, color = Theme_Park,
+             text = paste("Ride:", Ride_name, "<br>Park:", Theme_Park))) +
+    geom_point(size = 3, alpha = 0.85) +
+    scale_color_brewer(palette = "Set1", name = "Disney Property") +
+    labs(
+      title = "Ride Incidents vs. Average Guest Age", 
+      x = "Average Guest Age (Years)", 
+      y = "Total Incidents (Count)"
+    ) +
+    theme_minimal()
+
+ggplotly(p, tooltip = c("text", "x", "y"))
+```
+
+# Findings
+Question 1 (Age Demographics): Reported incidents skew heavily toward older adults rather than children or teenagers. Incident frequency peaks sharply between ages 55 and 72 (with peak single-year counts around ages 69–70), and high-incident thrill rides maintain an average guest age between 45 and 55 years old.
+
+Question 2 (Historical Trends): Annual incident reports climbed steadily from under 5 incidents in 2002 to a peak of 45 incidents in 2014. After cyclical fluctuations between 2015 and 2019, incidents dropped to under 10 in 2020 due to COVID-19 closures before rebounding sharply in 2021–2022.
+
+Question 3 (Park and Attraction Comparison): Magic Kingdom recorded the highest incident count at over 175 logs, nearly doubling Animal Kingdom (under 100). At the attraction level, high-intensity thrill and motion-simulation rides—including Avatar Flight of Passage (which accounts for over 10% of all multi-year logs), Space Mountain, Expedition Everest, and Mission: SPACE—stand out as top outliers with 30 to 40+ incidents each.
+
+
+# Conclusions
+This analysis of Walt Disney World incident logs from 2002 to 2022 demonstrates that reported guest incidents are heavily concentrated at Magic Kingdom and on high-intensity thrill or motion-simulation rides, with older adults (ages 55–72) forming the primary affected demographic. Historically, incident volume grew alongside park expansion until peaking in 2014, before experiencing a sharp pandemic-induced drop in 2020 and subsequent recovery.
+Limitations:
+
+• Lack of Attendance Denominators: Because the dataset only logs guests who experienced an incident without total park attendance or ride-throughput numbers, high-traffic parks like Magic Kingdom appear higher in raw counts without true per-capita risk rates.
+
+• Unstandardized Injury Descriptions: The description column uses free-form text rather than standardized medical codes, creating inconsistent phrasing for similar symptoms across different reports.
+
+• Missing Medical Histories: The dataset does not capture pre-existing guest health conditions or severity outcomes, limiting differentiation between minor motion sickness and serious medical emergencies.
+
+Future research could incorporate annual park attendance estimates to compute normalized incident rates per million guests. Additionally, applying text-mining techniques to the description column would allow categorization of specific symptom keywords (e.g., dizziness, chest pain, loss of consciousness) to better understand how specific ride forces affect older riders.
+
+
+# References
+https://www.kaggle.com/datasets/aaronjones32/universalwdw-incident-data-20022022
